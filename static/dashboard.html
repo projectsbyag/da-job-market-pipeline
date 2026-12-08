@@ -147,8 +147,8 @@
           <h1>Find the work<br>behind the signal.</h1>
         </div>
         <div class="top-meta">
-          <div class="status"><span class="status-dot"></span><span id="status">API online</span></div>
-          <div class="mono" id="updated">checking latest capture</div>
+          <div class="status"><span class="status-dot"></span><span id="status">Browser storage</span></div>
+          <div class="mono" id="updated">loading saved searches</div>
         </div>
       </header>
 
@@ -226,7 +226,26 @@
   <script>
     const state = { jobs: [], categories: [], charts: {} };
     const $ = (id) => document.getElementById(id);
+    const STORAGE_KEY = "da-job-market-pipeline.jobs";
     const chartColors = ["#d7ff3f", "#ff6b35", "#cfe7ff", "#111111", "#9d9d97", "#737373", "#e5e5df"];
+
+    function readStoredJobs() {
+      try {
+        const jobs = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "[]");
+        return Array.isArray(jobs) ? jobs.filter((job) => job && typeof job === "object") : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveStoredJobs() {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state.jobs));
+        return true;
+      } catch {
+        return false;
+      }
+    }
 
     function showToast(message) {
       const toast = $("toast");
@@ -350,23 +369,26 @@
     }
 
     async function load() {
+      state.jobs = readStoredJobs();
+      renderSummary();
+      renderJobs();
+      $("updated").textContent = state.jobs.length
+        ? `${state.jobs.length} jobs saved in this browser`
+        : "no searches saved in this browser";
       try {
-        const [jobsResponse, categoriesResponse] = await Promise.all([
-          fetch("/api/jobs?limit=500"),
-          fetch("/api/categories")
-        ]);
-        if (!jobsResponse.ok || !categoriesResponse.ok) throw new Error("API request failed");
-        state.jobs = await jobsResponse.json();
+        const categoriesResponse = await fetch("/api/categories");
+        if (!categoriesResponse.ok) throw new Error("Could not load search categories");
         state.categories = await categoriesResponse.json();
         const select = $("category");
         select.innerHTML = '<option>All STEM</option>' + state.categories.map((item) => `<option>${escapeHtml(item.name)}</option>`).join("");
+        $("status").textContent = "Browser storage";
         renderSummary();
         renderCharts();
         renderJobs();
-        $("updated").textContent = `last checked ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
       } catch (error) {
-        $("status").textContent = "API unavailable";
-        $("jobs").innerHTML = '<div class="empty">Could not reach the pipeline API.</div>';
+        $("status").textContent = "Scraper offline · saved locally";
+        renderSummary();
+        renderJobs();
       }
     }
 
@@ -380,8 +402,26 @@
         const response = await fetch(`/api/scrape?${params}`, { method: "POST" });
         const result = await response.json();
         if (!response.ok) throw new Error(result.detail || "Sweep failed");
-        showToast(`${result.parsed} parsed / ${result.inserted} new / ${result.skipped} already indexed`);
-        await load();
+        const savedUrls = new Set(state.jobs.map((job) => job.url).filter(Boolean));
+        const newJobs = [];
+        let skipped = 0;
+        for (const job of result.jobs) {
+          if (job.url && savedUrls.has(job.url)) {
+            skipped += 1;
+            continue;
+          }
+          if (job.url) savedUrls.add(job.url);
+          newJobs.push(job);
+        }
+        state.jobs = [...newJobs, ...state.jobs];
+        const stored = saveStoredJobs();
+        renderSummary();
+        renderCharts();
+        renderJobs();
+        $("updated").textContent = `${state.jobs.length} jobs saved in this browser`;
+        showToast(stored
+          ? `${result.parsed} found / ${newJobs.length} saved here / ${skipped} already saved`
+          : `${result.parsed} found, but browser storage is unavailable or full`);
       } catch (error) {
         showToast(error.message);
       } finally {

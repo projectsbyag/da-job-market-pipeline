@@ -6,8 +6,6 @@ from urllib.parse import quote_plus, urljoin
 import requests
 from bs4 import BeautifulSoup
 
-from src.job_pipeline.db import Session, JobPosting
-
 BASE = "https://www.myjobmag.com"
 ARBEITNOW_API = "https://www.arbeitnow.com/api/job-board-api"
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; da-job-pipeline/1.0)"}
@@ -210,38 +208,7 @@ def scrape_international_jobs() -> list[dict]:
     return jobs
 
 
-def save_jobs(jobs: list[dict]) -> tuple[int, int]:
-    """Insert new jobs (dedupe by URL). Returns (inserted, skipped)."""
-    session = Session()
-    inserted, skipped = 0, 0
-    try:
-        for j in jobs:
-            if session.query(JobPosting).filter_by(url=j["url"]).first():
-                skipped += 1
-                continue
-            session.add(JobPosting(
-                title=j["title"][:255],
-                company=j["company"][:255],
-                location=j["location"][:255],
-                date_posted=j["date_posted"],
-                url=j["url"][:500],
-                category=j.get("category", "Data & AI")[:80],
-                description=j["description"],
-                has_sql=j["has_sql"],
-                has_python=j["has_python"],
-                has_tableau=j["has_tableau"],
-                has_powerbi=j["has_powerbi"],
-            ))
-            inserted += 1
-        session.commit()
-    finally:
-        session.close()
-    return inserted, skipped
-
-
 if __name__ == "__main__":
-    print("=== Scraping STEM jobs and saving to DB ===")
+    print("=== Scraping STEM jobs ===")
     jobs = scrape_stem_jobs(location="lagos", pages=1)
-    print(f"Parsed: {len(jobs)}")
-    inserted, skipped = save_jobs(jobs)
-    print(f"Inserted: {inserted}  |  Skipped (already in DB): {skipped}")
+    print(f"Found: {len(jobs)} jobs")
