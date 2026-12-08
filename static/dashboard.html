@@ -418,7 +418,9 @@
         renderSummary();
         renderCharts();
         renderJobs();
-        $("updated").textContent = `${state.jobs.length} jobs saved in this browser`;
+        $("updated").textContent = stored
+          ? `${state.jobs.length} jobs saved in this browser`
+          : "results not saved in this browser";
         showToast(stored
           ? `${result.parsed} found / ${newJobs.length} saved here / ${skipped} already saved`
           : `${result.parsed} found, but browser storage is unavailable or full`);
