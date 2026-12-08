@@ -16,7 +16,7 @@ and stores the results in SQLite or PostgreSQL.
 - Detects SQL, Python, Tableau and Power BI keywords.
 - Deduplicates records by job URL.
 - Provides a FastAPI service and responsive dashboard for querying jobs and triggering scrapes.
-- Supports scheduled scraping through GitHub Actions and a Render deployment.
+- Supports SQLite locally and PostgreSQL for persistent hosted storage.
 
 ## Project layout
 
@@ -27,8 +27,7 @@ and stores the results in SQLite or PostgreSQL.
 ├── requirements.txt
 ├── static/dashboard.html          # Responsive STEM dashboard
 ├── src/job_pipeline/db.py         # SQLAlchemy model and database setup
-├── src/job_pipeline/scraper.py    # Fetching, parsing and persistence
-└── .github/workflows/scrape.yml   # Daily Render trigger
+└── src/job_pipeline/scraper.py    # Fetching, parsing and persistence
 ```
 
 ## Requirements
@@ -131,25 +130,23 @@ these same categories.
 
 ## Deployment
 
-The Render service can use:
+The app can run as a Render web service with:
 
 ```text
 Build command: pip install -r requirements.txt
 Start command: uvicorn app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `DATABASE_URL` in Render to the PostgreSQL connection string. The database
-module accepts both `postgres://` and `postgresql://` prefixes.
+For a free hosted PostgreSQL fallback, create a database on
+[Neon's Free plan](https://neon.com/pricing), copy its connection string, and
+set it as `DATABASE_URL` in the Render service's environment settings. The
+application creates its tables at startup and accepts both `postgres://` and
+`postgresql://` connection string prefixes. Keep the connection string private;
+do not commit it to the repository. The app uses local SQLite only when
+`DATABASE_URL` is unset, which is not a persistent database for hosted services.
 
-The GitHub Actions workflow runs at 08:00 UTC every day and can also be run
-manually. Add this repository secret:
-
-```text
-DASHBOARD_URL=https://your-render-service.onrender.com
-```
-
-The workflow sends `POST /api/scrape?pages=1` to the deployed service and
-retries transient failures.
+Scraping can be started from the dashboard or by calling
+`POST /api/scrape?pages=1` on the deployed service.
 
 ## Notes
 
