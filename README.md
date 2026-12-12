@@ -4,7 +4,7 @@
 
 A small job-market data pipeline that collects STEM job postings from
 [MyJobMag](https://www.myjobmag.com), extracts useful fields and skill flags,
-and stores the results in SQLite or PostgreSQL.
+and saves search results in each user's browser.
 
 **[Live demo](https://da-job-market-pipeline.onrender.com)**
 
@@ -16,7 +16,7 @@ and stores the results in SQLite or PostgreSQL.
 - Detects SQL, Python, Tableau and Power BI keywords.
 - Deduplicates records by job URL.
 - Provides a FastAPI service and responsive dashboard for querying jobs and triggering scrapes.
-- Supports scheduled scraping through GitHub Actions and a Render deployment.
+- Stores each user's saved jobs in browser local storage; no database is required.
 
 ## Project layout
 
@@ -26,15 +26,12 @@ and stores the results in SQLite or PostgreSQL.
 ├── data/raw/                      # Sample HTML fixtures
 ├── requirements.txt
 ├── static/dashboard.html          # Responsive STEM dashboard
-├── src/job_pipeline/db.py         # SQLAlchemy model and database setup
-├── src/job_pipeline/scraper.py    # Fetching, parsing and persistence
-└── .github/workflows/scrape.yml   # Daily Render trigger
+└── src/job_pipeline/scraper.py    # Fetching and parsing
 ```
 
 ## Requirements
 
 - Python 3.11 or newer
-- SQLite for local development, or PostgreSQL for production
 
 ## Local setup
 
@@ -47,15 +44,6 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-The application uses `sqlite:///data/jobs.db` when `DATABASE_URL` is not set.
-To use another database, create a `.env` file in the project root:
-
-```env
-DATABASE_URL=postgresql://user:password@host:5432/database
-```
-
-`.env` is ignored by Git. Never commit credentials or connection strings.
-
 ## Run locally
 
 Start the API with Uvicorn:
@@ -65,7 +53,7 @@ uvicorn app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Then open `http://127.0.0.1:8000/docs` for the interactive API documentation.
-The database tables are created automatically when the application starts.
+Search results are saved in the browser you use to access the dashboard.
 
 To run the scraper directly from the command line:
 
@@ -83,18 +71,10 @@ GET /health
 
 Returns a simple service status response.
 
-### List jobs
+### Saved jobs
 
-```http
-GET /api/jobs?limit=100
-```
-
-Returns the newest saved postings. `limit` accepts values from 1 to 500. Use
-`category` to filter by STEM family and `q` to search titles or companies.
-
-```http
-GET /api/jobs?category=Software&q=engineer&limit=50
-```
+Saved jobs are read from browser local storage; they are private to that
+browser profile and are not shared across devices.
 
 ### STEM categories
 
@@ -113,8 +93,9 @@ curl -X POST \
 
 Without a `keyword`, the endpoint runs the full STEM sweep. Pass `category` to
 run one family or pass `keyword` for a custom single query. The response
-contains the number of records parsed, inserted and skipped as duplicates.
-`pages` accepts values from 1 to 10.
+contains the parsed job records. The dashboard merges them with the browser's
+saved results and deduplicates by listing URL. `pages` accepts values from 1 to
+10.
 
 ### Dashboard
 
@@ -131,33 +112,25 @@ these same categories.
 
 ## Deployment
 
-The Render service can use:
+The app can run as a Render web service with:
 
 ```text
 Build command: pip install -r requirements.txt
 Start command: uvicorn app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `DATABASE_URL` in Render to the PostgreSQL connection string. The database
-module accepts both `postgres://` and `postgresql://` prefixes.
-
-The GitHub Actions workflow runs at 08:00 UTC every day and can also be run
-manually. Add this repository secret:
-
-```text
-DASHBOARD_URL=https://your-render-service.onrender.com
-```
-
-The workflow sends `POST /api/scrape?pages=1` to the deployed service and
-retries transient failures.
+No database or database credentials are required. The deployed service only
+fetches and returns search results; the dashboard stores them in the visitor's
+browser. Saved results are not shared between users or devices and are removed
+if that browser's local storage is cleared.
 
 ## Notes
 
 - Scraping is polite but sequential: detail pages are requested with a short
-	delay between requests.
+  delay between requests.
 - MyJobMag HTML structure changes may require updates to the selectors in
-	`src/job_pipeline/scraper.py`.
+  `src/job_pipeline/scraper.py`.
 - The international feed is filtered to remote roles with STEM-related terms;
-	its availability depends on the public Arbeitnow API.
+  its availability depends on the public Arbeitnow API.
 - Use the included sample HTML files when developing parser changes so live
-	requests are not required for every test.
+  requests are not required for every test.
